@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>별똥별 잡기</title>
+    <style>
+        /* --- 기본 & 폰트 스타일 --- */
+        @font-face {
+            font-family: 'PixelFont';
+            src: url('https://cdn.jsdelivr.net/gh/sun-typeface/SUIT/fonts/static/woff2/SUIT-Regular.woff2') format('woff2');
+            /* A clean, readable font that fits the simple style */
+        }
+
+        :root {
+            --bg-color: #1a1a2e;
+            --star-color: #f7f7a8;
+            --text-color: #ffffff;
+            --accent-color: #e94560;
+            --panel-bg: rgba(26, 26, 46, 0.8);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'PixelFont', 'Malgun Gothic', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            text-align: center;
+        }
+        
+        /* --- 게임 컨테이너 --- */
+        #game-container {
+            width: 100%;
+            max-width: 600px;
+            height: 100%;
+            max-height: 800px;
+            background-color: var(--bg-color);
+            border: 4px solid var(--text-color);
+            box-shadow: 0 0 20px rgba(233, 69, 96, 0.5);
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        /* --- UI (점수 & 시간) --- */
+        #ui-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 24px;
+            font-weight: bold;
+            padding: 10px;
+            background-color: var(--panel-bg);
+            border-radius: 8px;
+            z-index: 10;
+        }
+
+        /* --- 별똥별 스타일 --- */
+        .star {
+            position: absolute;
+            width: 15px;
+            height: 15px;
+            background-color: var(--star-color);
+            box-shadow: 0 0 10px var(--star-color);
+            border-radius: 50%;
+        }
+        
+        /* The 'tail' of the shooting star */
+        .star::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(45deg);
+            width: 2px;
+            height: 50px;
+            background: linear-gradient(to bottom, var(--star-color), transparent);
+            opacity: 0.8;
+        }
+
+        /* --- 화면 중앙 메시지 (시작, 게임 오버) --- */
+        .message-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+        }
+
+        .message-overlay.hidden {
+            display: none;
+        }
+
+        .message-overlay h1 {
+            font-size: 48px;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 0 var(--accent-color);
+        }
+
+        .message-overlay p {
+            font-size: 24px;
+            margin-bottom: 30px;
+        }
+
+        .game-button {
+            font-family: 'PixelFont', 'Malgun Gothic', sans-serif;
+            font-size: 20px;
+            padding: 15px 30px;
+            background-color: var(--accent-color);
+            color: var(--text-color);
+            border: 2px solid var(--text-color);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 0 var(--text-color);
+        }
+
+        .game-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 var(--text-color);
+        }
+        
+        .game-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 var(--text-color);
+        }
+
+        /* --- "Make a wish!" 텍스트 애니메이션 --- */
+        .wish-text {
+            position: absolute;
+            font-size: 18px;
+            color: var(--star-color);
+            text-shadow: 0 0 5px var(--star-color);
+            animation: fade-out-up 1s ease-out forwards;
+            pointer-events: none; /* Prevent clicks on the text */
+            z-index: 5;
+        }
+
+        @keyframes fade-out-up {
+            from {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            to {
+                opacity: 0;
+                transform: translateY(-30px);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- UI Panel -->
+        <div id="ui-panel">
+            <span id="score">점수: 0</span>
+            <span id="timer">시간: 20</span>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="message-overlay">
+            <h1>별똥별 잡기</h1>
+            <p>20초 동안 떨어지는 별똥별을 잡아보세요!</p>
+            <button id="start-button" class="game-button">게임 시작</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="message-overlay hidden">
+            <h1>게임 종료!</h1>
+            <p id="final-score">최종 점수: 0</p>
+            <button id="restart-button" class="game-button">다시하기</button>
+        </div>
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const gameContainer = document.getElementById('game-container');
+        const scoreDisplay = document.getElementById('score');
+        const timerDisplay = document.getElementById('timer');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const startButton = document.getElementById('start-button');
+        const restartButton = document.getElementById('restart-button');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        // --- Game State ---
+        let score = 0;
+        let timeLeft = 20;
+        let gameTimerInterval = null;
+        let starGeneratorInterval = null;
+        let isGameActive = false;
+
+        // --- Dynamic Stylesheet for Animation ---
+        const styleSheet = document.createElement("style");
+        styleSheet.type = "text/css";
+        document.head.appendChild(styleSheet);
+
+        // --- Game Functions ---
+
+        /**
+         * Initializes and starts the game.
+         */
+        function startGame() {
+            // Reset state
+            score = 0;
+            timeLeft = 20;
+            isGameActive = true;
+            scoreDisplay.textContent = `점수: ${score}`;
+            timerDisplay.textContent = `시간: ${timeLeft}`;
+            
+            // Hide screens, show game UI
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+
+            // Update animation keyframes with the correct container height
+            const gameHeight = gameContainer.clientHeight;
+            styleSheet.innerText = `@keyframes fall { from { transform: translateY(0); } to { transform: translateY(${gameHeight + 100}px) rotate(720deg); } }`;
+
+            // Start timers
+            gameTimerInterval = setInterval(updateTimer, 1000);
+            starGeneratorInterval = setInterval(createStar, 500); // Create a star every 0.5 seconds
+        }
+
+        /**
+         * Ends the game and shows the final score.
+         */
+        function endGame() {
+            isGameActive = false;
+            clearInterval(gameTimerInterval);
+            clearInterval(starGeneratorInterval);
+            
+            // Remove all remaining stars
+            document.querySelectorAll('.star').forEach(star => star.remove());
+
+            finalScoreDisplay.textContent = `최종 점수: ${score}`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        /**
+         * Updates the game timer every second.
+         */
+        function updateTimer() {
+            timeLeft--;
+            timerDisplay.textContent = `시간: ${timeLeft}`;
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }
+
+        /**
+         * Creates a single star and animates its fall.
+         */
+        function createStar() {
+            if (!isGameActive) return;
+
+            const star = document.createElement('div');
+            star.classList.add('star');
+
+            // Set random horizontal position and speed
+            const gameWidth = gameContainer.clientWidth;
+            const starSize = 15;
+            star.style.left = `${Math.random() * (gameWidth - starSize)}px`;
+            star.style.top = `-${starSize * 4}px`; // Start off-screen
+            
+            const fallDuration = Math.random() * 2 + 3; // Fall duration between 3s and 5s
+            star.style.animation = `fall ${fallDuration}s linear`;
+
+            star.addEventListener('click', catchStar);
+            
+            // Remove star when animation ends (it goes off-screen)
+            star.addEventListener('animationend', () => {
+                star.remove();
+            });
+            
+            gameContainer.appendChild(star);
+        }
+        
+        /**
+         * Handles the logic when a star is clicked.
+         * @param {MouseEvent} event - The click event.
+         */
+        function catchStar(event) {
+            if (!isGameActive) return;
+
+            // Increase score
+            score++;
+            scoreDisplay.textContent = `점수: ${score}`;
+
+            // Show "Make a wish!" message at click position
+            const wishText = document.createElement('span');
+            wishText.classList.add('wish-text');
+            wishText.textContent = "Make a wish!";
+            wishText.style.left = `${event.clientX - gameContainer.offsetLeft}px`;
+            wishText.style.top = `${event.clientY - gameContainer.offsetTop}px`;
+            gameContainer.appendChild(wishText);
+
+            // Remove the wish text after animation
+            setTimeout(() => {
+                wishText.remove();
+            }, 1000);
+            
+            // Remove the caught star
+            event.target.remove();
+        }
+
+        // --- Event Listeners ---
+        startButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+
+    </script>
+</body>
+</html>
+
